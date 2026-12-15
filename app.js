@@ -3,7 +3,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const STAGES = ['Idea', 'Writing', 'Design', 'Review', 'Scheduled', 'Posted'];
 const COLORS = ['#d6336c', '#2f6fde', '#d3372c', '#e08a00', '#7a52cc', '#0f9aa7', '#2c9b63', '#8a6d3b', '#66707d', '#b5489e'];
 const DEFAULTS = {
-  id: 'main', church: '', calendar: 'western',
+  id: 'main', church: '', calendar: 'both',
   channels: ['Instagram', 'Facebook', 'YouTube', 'Email', 'Bulletin', 'Service slides', 'Text message', 'Website'],
   ministries: ['Whole church', 'Worship', 'Youth', 'Children', 'Outreach', 'Small groups'],
   roles: ['Producer', 'Slides', 'Camera', 'Sound', 'Livestream', 'Photos'],
@@ -52,6 +52,11 @@ const eventLine = e => `<li class="line"><button class="open" data-a="event" dat
   <small>${esc(['Event', D.fmt(e.date), clock(e.time), e.place].filter(Boolean).join(', '))}</small></button>
   <button data-a="promo" data-id="${esc(e.id)}">Plan posts</button></li>`;
 
+const feastLine = f => {
+  const e = Store.all('event').find(x => x.feast === f.name && x.date === f.date);
+  return `<li class="line"><span><b>${esc(f.name)}</b><br><small class="quiet">${esc(D.fmt(f.date, { weekday: 'long', month: 'long', day: 'numeric' }))}</small></span>
+    ${e ? `<button data-a="event" data-id="${esc(e.id)}">Open event</button>` : f.date >= D.today() ? `<button data-a="feast" data-id="${f.date}" data-name="${esc(f.name)}">Plan it</button>` : ''}</li>`;
+};
 const views = {
   calendar() {
     const c = cfg(), [y, m] = ui.month.split('-').map(Number), first = D.make(y, m, 1), start = D.add(first, -D.of(first).getDay());
@@ -61,20 +66,20 @@ const views = {
     its.forEach(i => i.date && (on[i.date] ||= { e: [], i: [] }).i.push(i));
     evs.forEach(e => (on[e.date] ||= { e: [], i: [] }).e.push(e));
     const cells = Array.from({ length: rows * 7 }, (_, n) => {
-      const d = D.add(start, n), x = on[d] || { e: [], i: [] }, all = [...x.e.map(r => [r, 1]), ...x.i.map(r => [r, 0])], room = feasts[d] ? 3 : 4;
-      const label = [D.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' }), feasts[d], x.e.length && plural(x.e.length, 'event'), x.i.length && plural(x.i.length, 'post')].filter(Boolean).join(', ');
+      const d = D.add(start, n), x = on[d] || { e: [], i: [] }, all = [...x.e.map(r => [r, 1]), ...x.i.map(r => [r, 0])], fs = feasts[d] || [], room = fs.length ? 3 : 4;
+      const label = [D.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' }), ...fs, x.e.length && plural(x.e.length, 'event'), x.i.length && plural(x.i.length, 'post')].filter(Boolean).join(', ');
       return `<div class="day${d.slice(0, 7) !== ui.month ? ' out' : ''}${d === today ? ' today' : ''}${d === ui.day ? ' sel' : ''}" data-day="${d}">
         <button class="num" data-a="day" data-id="${d}" aria-label="${esc(label)}">${+d.slice(8)}</button>
-        ${feasts[d] ? `<span class="feast">${esc(feasts[d])}</span>` : ''}
+        ${fs.map(n => `<span class="feast">${esc(n)}</span>`).join('')}
         ${all.slice(0, all.length > room ? room - 1 : room).map(([r, ev]) => ev
           ? `<button class="chip ev" data-a="event" data-id="${esc(r.id)}">${esc(r.title)}</button>`
           : `<button class="chip${r.stage === 'Posted' ? ' done' : ''}" draggable="true" data-drag="${esc(r.id)}" data-a="item" data-id="${esc(r.id)}" style="--c:${color(r.channels?.[0])}" title="${esc(r.title)}">${esc(r.title)}</button>`).join('')}
         ${all.length > room ? `<span class="more">${all.length - room + 1} more</span>` : ''}
-        <span class="dots">${feasts[d] ? '<i class="feastdot"></i>' : ''}${all.slice(0, 4).map(([r, ev]) => ev ? '<i class="ev"></i>' : `<i style="--c:${color(r.channels?.[0])}"></i>`).join('')}</span></div>`;
+        <span class="dots">${fs.length ? '<i class="feastdot"></i>' : ''}${all.slice(0, 4).map(([r, ev]) => ev ? '<i class="ev"></i>' : `<i style="--c:${color(r.channels?.[0])}"></i>`).join('')}</span></div>`;
     }).join('');
     const x = on[ui.day] || { e: [], i: [] }, wk = D.add(today, 6);
     const week = its.filter(i => i.date >= today && i.date <= wk && i.stage !== 'Posted'), open = week.filter(i => !person(i.owner)).length, late = its.filter(isLate);
-    const undated = its.filter(i => !i.date);
+    const undated = its.filter(i => !i.date), soon = ui.q || ui.chan || ui.who ? [] : ChurchDates.coming(today, c.calendar, 8);
     const sum = [week.length ? `${plural(week.length, 'post')} due in the next 7 days` : 'Nothing due in the next 7 days', open && `${open} with no owner`, late.length && `${late.length} late`].filter(Boolean).join(', ');
     const fresh = !Store.all('item').length && !Store.all('event').length;
     return `<div class="top"><h2>${esc(D.fmt(first, { month: 'long', year: 'numeric' }))}</h2>
@@ -83,11 +88,13 @@ const views = {
       <div class="cal">${Array.from({ length: 7 }, (_, n) => `<b>${D.of(D.add(start, n)).toLocaleDateString(undefined, { weekday: 'short' })}</b>`).join('')}${cells}</div>
       ${fresh ? `<div class="agenda empty"><h3>Start with one event</h3><p>Add something that’s coming up. The planner works back from its date and suggests the posts, emails and reminders to lead up to it.</p>
         <div class="row"><button class="main" data-a="newevent">Add an event</button><button data-a="newitem">Add a single post</button></div></div>` : ''}
-      <section class="agenda"><h3>${esc(D.fmt(ui.day, { weekday: 'long', month: 'long', day: 'numeric' }))}${feasts[ui.day] ? `, ${esc(feasts[ui.day])}` : ''}</h3>
-      ${x.e.length + x.i.length ? `<ul class="list">${x.e.map(eventLine).join('')}${x.i.map(itemLine).join('')}</ul>` : '<p class="quiet">Nothing planned for this day.</p>'}
+      <section class="agenda"><h3>${esc(D.fmt(ui.day, { weekday: 'long', month: 'long', day: 'numeric' }))}</h3>${ChurchDates.shows(c.calendar, 'ethiopian') ? `<p class="quiet">${esc(ChurchDates.geezName(ui.day))} in the Ge’ez calendar</p>` : ''}
+      ${(feasts[ui.day] || []).length ? `<ul class="list">${feasts[ui.day].map(n => feastLine({ date: ui.day, name: n })).join('')}</ul>` : ''}
+      ${x.e.length + x.i.length ? `<ul class="list">${x.e.map(eventLine).join('')}${x.i.map(itemLine).join('')}</ul>` : feasts[ui.day] ? '' : '<p class="quiet">Nothing planned for this day.</p>'}
       <button class="link" data-a="newitem" data-id="${ui.day}">Add a post on this day</button>
       ${late.length ? `<h3 class="late">Late</h3><ul class="list">${late.map(itemLine).join('')}</ul>` : ''}
-      ${undated.length ? `<h3>Ideas with no date yet</h3><ul class="list">${undated.map(itemLine).join('')}</ul>` : ''}</section>`;
+      ${undated.length ? `<h3>Ideas with no date yet</h3><ul class="list">${undated.map(itemLine).join('')}</ul>` : ''}
+      ${soon.length ? `<h3>Coming up in the church year</h3><ul class="list">${soon.map(feastLine).join('')}</ul>` : ''}</section>`;
   },
 
   board() {
@@ -150,11 +157,11 @@ const views = {
 
 function render() {
   if (Store.shared && !Store.me) return;
-  const c = cfg(), s = ChurchDates.season(D.today(), c.calendar), nx = ChurchDates.next(D.today(), c.calendar);
+  const c = cfg(), s = ChurchDates.season(D.today(), c.calendar), nx = ChurchDates.coming(D.today(), c.calendar, 1)[0];
   document.documentElement.dataset.season = s.look;
   $('#church').textContent = c.church || 'Content planner';
   const days = nx && D.diff(nx.date, D.today());
-  $('#season').textContent = [s.name, nx && (days ? `${nx.name} in ${plural(days, 'day')}` : `${nx.name} is today`)].filter(Boolean).join(', ');
+  $('#season').textContent = [s.name, nx && (days ? `${nx.name} in ${plural(days, 'day')}` : `${nx.name} is today`)].filter(Boolean).join('. ');
   const n = Store.all('request').filter(r => r.status === 'new').length;
   $('#reqcount').hidden = !n; $('#reqcount').textContent = n; $('#reqcount').setAttribute('aria-label', `${n} waiting`);
   document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + ui.view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -275,7 +282,7 @@ const editPerson = rec => form(rec.id ? 'Edit person' : 'New person', [
 ], rec, v => { Store.put('person', { ...rec, ...v, id: rec.id || Store.newId() }); }, removeBtn('person', rec.id));
 function editSettings() {
   const c = cfg(), lists = ['channels', 'ministries', 'roles'], lines = v => [...new Set(v.split('\n').map(s => s.trim()).filter(Boolean))].slice(0, 40);
-  form('Planner settings', [{ k: 'church', l: 'Church name' }, { k: 'calendar', l: 'Church calendar', t: 'select', o: [['western', 'Western (Catholic and Protestant)'], ['ethiopian', 'Ethiopian and Eritrean Orthodox'], ['none', 'Don’t show church dates']] },
+  form('Planner settings', [{ k: 'church', l: 'Church name' }, { k: 'calendar', l: 'Church calendar', t: 'select', o: [['both', 'Both calendars'], ['ethiopian', 'Ethiopian and Eritrean Orthodox'], ['western', 'Western (Catholic and Protestant)'], ['none', 'Don’t show church dates']] },
     { k: 'channels', l: 'Channels, one per line', t: 'area', req: 1 }, { k: 'ministries', l: 'Ministries, one per line', t: 'area' }, { k: 'roles', l: 'Serving roles, one per line', t: 'area' }],
   { ...c, ...Object.fromEntries(lists.map(k => [k, c[k].join('\n')])) }, v => { lists.forEach(k => { v[k] = lines(v[k]); }); Store.put('settings', { ...c, ...v, id: 'main' }); });
 }
@@ -317,6 +324,7 @@ const act = {
   service: id => editService(Store.get('service', id)), request: id => editRequest(Store.get('request', id)), person: id => editPerson(Store.get('person', id)),
   newitem: id => editItem({ date: id || '', channels: ui.chan ? [ui.chan] : [], owner: ui.who && ui.who !== 'none' ? ui.who : '' }),
   newevent: () => editEvent({}), newservice: () => editService({}), newrequest: () => editRequest({}), newperson: () => editPerson({}),
+  feast: (id, el) => editEvent({ title: el.dataset.name, date: id, feast: el.dataset.name }),
   promo: id => promo(Store.get('event', id)), settings: editSettings,
   day(id) { ui.day = id; ui.month = id.slice(0, 7); render(); },
   month(n) { const [y, m] = ui.month.split('-').map(Number); const d = D.make(y, m + +n, 1); ui.month = d.slice(0, 7); ui.day = D.today().startsWith(ui.month) ? D.today() : d; render(); },
@@ -330,7 +338,7 @@ const act = {
   sundays4() {
     let d = D.today(); while (D.of(d).getDay()) d = D.add(d, 1);
     const have = new Set(Store.all('service').map(s => s.date)), time = Store.all('service').sort(byDate).filter(s => !D.of(s.date).getDay()).pop()?.time || '', made = [];
-    for (; made.length < 4; d = D.add(d, 7)) if (!have.has(d)) made.push({ id: Store.newId(), date: d, time, title: ChurchDates.feasts(+d.slice(0, 4), cfg().calendar)[d] || '', team: {}, notes: '' });
+    for (; made.length < 4; d = D.add(d, 7)) if (!have.has(d)) made.push({ id: Store.newId(), date: d, time, title: ChurchDates.feasts(+d.slice(0, 4), cfg().calendar)[d]?.join(', ') || '', team: {}, notes: '' });
     Store.put('service', made); toast('Added 4 Sundays', () => Store.del('service', made.map(s => s.id)));
   },
   same(id) {

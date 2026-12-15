@@ -20,6 +20,10 @@ With `config.js` left blank it runs in trial mode, saving in one browser only.
 
 Supabase's built-in email service is limited, so for a team either turn off "Confirm email" in its sign-in settings or connect your own email provider. Without one, password resets won't reach the team. Joining needs the team code either way.
 
+## Church calendars
+
+Team > Planner settings chooses Ethiopian and Eritrean Orthodox, Western, both, or none. Dates are worked out for any year up to 2099. To add a feast, add a line to `GEEZ` or `FROM_FASIKA` in `church-dates.js`.
+
 ## Files
 
 | File | What it does |

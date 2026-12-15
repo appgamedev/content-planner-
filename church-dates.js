@@ -22,51 +22,87 @@ const ChurchDates = {
     const d = (19 * (y % 19) + 15) % 30, e = (2 * (y % 4) + 4 * (y % 7) - d + 34) % 7, n = d + e + 114;
     return D.add(D.make(y, Math.floor(n / 31), (n % 31) + 1), 13);
   },
+  // ---- Ethiopian and Eritrean (Ge'ez) calendar: 12 months of 30 days, then Pagume
+  MONTHS: ['Meskerem', 'Tikimt', 'Hidar', 'Tahsas', 'Tir', 'Yekatit', 'Megabit', 'Miyazia', 'Ginbot', 'Sene', 'Hamle', 'Nehase', 'Pagume'],
+  // New Year falls on 11 September, or the 12th before a Gregorian leap year (true until 2099)
+  newYear: y => D.make(y, 9, new Date(y + 1, 1, 29).getMonth() === 1 ? 12 : 11),
+  geezIn(y, month, day) { // the civil date of this month and day inside civil year y
+    const at = n => D.add(this.newYear(n), month * 30 + day - 1);
+    return at(y).startsWith(String(y)) ? at(y) : at(y - 1);
+  },
+  geezName(s) {
+    let y = +s.slice(0, 4); if (s < this.newYear(y)) y--;
+    const n = D.diff(s, this.newYear(y));
+    return `${this.MONTHS[Math.floor(n / 30)]} ${n % 30 + 1}, ${y - 7}`;
+  },
+  // [month from 0, day, name]
+  GEEZ: [
+    [0, 1, 'New Year (Enkutatash, Kidus Yohannes)'], [0, 16, 'Meskel Eve (Demera)'], [0, 17, 'Meskel, Finding of the True Cross'], [0, 21, 'Gishen Mariam'],
+    [1, 5, 'Abune Gebre Menfes Kidus'], [1, 14, 'Abune Aregawi'],
+    [2, 6, 'Debre Kuskuam'], [2, 12, 'St. Michael (Hidar Mikael)'], [2, 15, 'Fast of the Prophets begins (Tsome Nebiyat)'], [2, 21, 'Hidar Tsion Mariam'],
+    [3, 3, 'Ba’eta Mariam'], [3, 19, 'St. Gabriel (Tahsas Gebriel)'],
+    [4, 10, 'Timket Eve (Ketera)'], [4, 11, 'Timket, Epiphany (Orthodox)'], [4, 12, 'Cana of Galilee and St. Michael'], [4, 21, 'Astereyo Mariam'],
+    [5, 16, 'Kidane Mehret'], [8, 1, 'Lideta Mariam'], [9, 12, 'St. Michael (Sene Mikael)'],
+    [10, 5, 'St. Peter and St. Paul'], [10, 19, 'St. Gabriel (Hamle Gebriel)'],
+    [11, 1, 'Filseta fast begins'], [11, 13, 'Debre Tabor, Transfiguration (Buhe)'], [11, 16, 'Filseta, Assumption of St. Mary'],
+  ],
+  // [days from Easter, name]
+  FROM_FASIKA: [
+    [-69, 'Fast of Nineveh begins (Tsome Nenewe)'], [-55, 'Great Lent begins (Abiy Tsom)'], [-28, 'Debre Zeit'], [-7, 'Hosanna, Palm Sunday (Orthodox)'],
+    [-3, 'Holy Thursday (Orthodox)'], [-2, 'Siklet, Good Friday (Orthodox)'], [0, 'Fasika / Tinsae, Easter (Orthodox)'], [24, 'Rikbe Kahnat'],
+    [39, 'Erget, Ascension (Orthodox)'], [49, 'Paraclete, Pentecost (Orthodox)'], [50, 'Fast of the Apostles begins (Tsome Hawaryat)'],
+  ],
+  FROM_EASTER: [[-46, 'Ash Wednesday'], [-7, 'Palm Sunday'], [-3, 'Maundy Thursday'], [-2, 'Good Friday'], [0, 'Easter Sunday'], [39, 'Ascension Day'], [49, 'Pentecost']],
+  shows: (cal, which) => cal === which || cal === 'both',
+  // every feast in civil year y, as { date: [names] }
   feasts(y, cal) {
-    const f = {}, leap = n => new Date(n, 1, 29).getMonth() === 1;
-    if (cal === 'western') {
-      const e = this.westernEaster(y), xmas = D.make(y, 12, 25), adv = this.advent(y);
-      Object.assign(f, {
-        [D.make(y, 1, 6)]: 'Epiphany', [D.add(e, -46)]: 'Ash Wednesday', [D.add(e, -7)]: 'Palm Sunday',
-        [D.add(e, -3)]: 'Maundy Thursday', [D.add(e, -2)]: 'Good Friday', [e]: 'Easter Sunday',
-        [D.add(e, 39)]: 'Ascension Day', [D.add(e, 49)]: 'Pentecost', [adv]: 'First Sunday of Advent',
-        [D.make(y, 12, 24)]: 'Christmas Eve', [xmas]: 'Christmas Day',
-      });
-    } else if (cal === 'ethiopian') {
-      const e = this.orthodoxEaster(y), late = leap(y + 1) ? 1 : 0;
-      Object.assign(f, {
-        [D.make(y, 1, 7)]: 'Genna / Lidet', [D.make(y, 1, leap(y) ? 20 : 19)]: 'Timkat',
-        [D.add(e, -55)]: 'Great Lent begins', [D.add(e, -7)]: 'Hosanna', [D.add(e, -2)]: 'Siklet (Good Friday)',
-        [e]: 'Fasika / Tensae', [D.add(e, 39)]: 'Ascension', [D.add(e, 49)]: 'Pentecost',
-        [D.make(y, 9, 11 + late)]: 'New Year', [D.make(y, 9, 27 + late)]: 'Meskel',
-      });
+    const f = {}, put = (d, n) => (f[d] ||= []).push(n);
+    if (this.shows(cal, 'western')) {
+      const e = this.westernEaster(y);
+      this.FROM_EASTER.forEach(([n, name]) => put(D.add(e, n), name));
+      [[1, 6, 'Epiphany'], [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day']].forEach(([m, d, name]) => put(D.make(y, m, d), name));
+      put(this.advent(y), 'First Sunday of Advent');
+    }
+    if (this.shows(cal, 'ethiopian')) {
+      const e = this.orthodoxEaster(y);
+      this.FROM_FASIKA.forEach(([n, name]) => put(D.add(e, n), name));
+      this.GEEZ.forEach(([m, d, name]) => put(this.geezIn(y, m, d), name));
+      // Tahsas 29, kept on the 28th after a Ge'ez leap year, so always 7 January
+      put(D.make(y, 1, 6), 'Lidet Eve'); put(D.make(y, 1, 7), 'Lidet / Genna, Christmas (Orthodox)');
     }
     return f;
   },
   advent(y) { const x = D.of(D.make(y, 12, 25)); return D.add(D.str(x), -(x.getDay() || 7) - 21); },
   // look = which set of colours the header uses
   season(s, cal) {
-    const y = +s.slice(0, 4);
+    if (cal === 'both') {
+      const w = this.season(s, 'western'), g = this.season(s, 'ethiopian');
+      return { name: [...new Set([w.name, g.name])].filter(Boolean).join(' and '), look: w.look };
+    }
+    const y = +s.slice(0, 4), within = (a, b) => s >= a && s < b;
     if (cal === 'ethiopian') {
-      const e = this.orthodoxEaster(y);
-      if (s >= D.add(e, -55) && s < e) return { name: 'Great Lent', look: 'lent' };
-      if (s >= e && s < D.add(e, 49)) return { name: 'Season of the Resurrection', look: 'joy' };
+      const e = this.orthodoxEaster(y), g = (m, d) => this.geezIn(y, m, d);
+      if (within(D.add(e, -55), e)) return { name: 'Great Lent', look: 'lent' };
+      if (within(e, D.add(e, 49))) return { name: 'Season of the Resurrection', look: 'joy' };
       if (s === D.add(e, 49)) return { name: 'Pentecost', look: 'fire' };
+      if (within(D.add(e, 50), g(10, 5))) return { name: 'Fast of the Apostles', look: 'ordinary' };
+      if (within(g(11, 1), g(11, 16))) return { name: 'Filseta fast', look: 'lent' };
+      if (s >= g(2, 15) || s < D.make(y, 1, 7)) return { name: 'Fast of the Prophets', look: 'advent' };
+      if (s <= g(4, 12)) return { name: 'Lidet to Timket', look: 'joy' };
       return { name: '', look: 'ordinary' };
     }
     if (cal !== 'western') return { name: '', look: 'advent' };
     const e = this.westernEaster(y);
     if (s >= D.make(y, 12, 25) || s < D.make(y, 1, 6)) return { name: 'Christmas season', look: 'joy' };
     if (s >= this.advent(y)) return { name: 'Advent', look: 'advent' };
-    if (s >= D.add(e, -46) && s < e) return { name: 'Lent', look: 'lent' };
-    if (s >= e && s < D.add(e, 49)) return { name: 'Easter season', look: 'joy' };
+    if (within(D.add(e, -46), e)) return { name: 'Lent', look: 'lent' };
+    if (within(e, D.add(e, 49))) return { name: 'Easter season', look: 'joy' };
     if (s === D.add(e, 49)) return { name: 'Pentecost', look: 'fire' };
     return { name: 'Ordinary Time', look: 'ordinary' };
   },
-  next(s, cal) {
+  coming(s, cal, n) {
     const y = +s.slice(0, 4), all = { ...this.feasts(y, cal), ...this.feasts(y + 1, cal) };
-    const k = Object.keys(all).filter(d => d >= s).sort()[0];
-    return k && { date: k, name: all[k] };
+    return Object.keys(all).filter(d => d >= s).sort().flatMap(d => all[d].map(name => ({ date: d, name }))).slice(0, n);
   },
 };
 if (typeof module !== 'undefined') module.exports = { D, ChurchDates };
