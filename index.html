@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Church content planner</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Plan posts, announcements and Sunday serving teams in one place.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Figtree:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="band">
+  <div class="wrap">
+    <div class="brand">
+      <h1 id="church">Content planner</h1>
+      <p id="season"></p>
+    </div>
+    <nav id="nav" aria-label="Sections">
+      <a href="#calendar"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg><span>Calendar</span></a>
+      <a href="#board"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z"/></svg><span>Board</span></a>
+      <a href="#sundays"><svg viewBox="0 0 24 24"><path d="M12 2v7M9.5 4.5h5M5 21V13l7-5 7 5v8zM10 21v-5h4v5"/></svg><span>Services</span></a>
+      <a href="#requests"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 13h5l1.500 2.500h3L15 13h5"/></svg><span>Requests</span><b id="reqcount" hidden></b></a>
+      <a href="#team"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3 3 0 010 6M18 14.500c2 .8 3.500 2.600 3.500 5.500"/></svg><span>Team</span></a>
+    </nav>
+    <button id="add" class="onband" type="button" aria-haspopup="menu">Add</button>
+  </div>
+</header>
+<p id="notice" role="status" hidden></p>
+<div id="tools" class="wrap" hidden>
+  <input id="q" type="search" placeholder="Search posts and events" aria-label="Search posts and events">
+  <select id="fchan" aria-label="Channel"></select>
+  <select id="fwho" aria-label="Person"></select>
+</div>
+<main id="main" class="wrap"><p class="quiet">Opening the planner…</p></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<noscript><p class="wrap">The planner needs JavaScript turned on.</p></noscript>
+<script src="config.js"></script>
+<script src="church-dates.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
